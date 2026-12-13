@@ -28,15 +28,6 @@ class Ctx:
     rng: object = None
     waktu: dict = field(default_factory=dict)
 
-
-def _cari_contoh():
-    for p in [cfg.BASE / "data_contoh" / f"contoh_{cfg.DOMAIN}.csv",
-              cfg.BASE / "notebooks" / "data_contoh" / f"contoh_{cfg.DOMAIN}.csv"]:
-        if p.exists():
-            return p
-    raise FileNotFoundError("contoh_hr.csv tidak ditemukan di data_contoh/")
-
-
 def muat_data():
     """SUMBER=asli -> PostgreSQL zona asli lewat fungsi terenkripsi + berlog."""
     import psycopg2
