@@ -38,9 +38,7 @@ def _cari_contoh():
 
 
 def muat_data():
-    """SUMBER=contoh -> CSV latihan. SUMBER=asli -> PostgreSQL zona asli lewat fungsi terenkripsi + berlog."""
-    if cfg.SUMBER == "contoh":
-        return pd.read_csv(_cari_contoh(), dtype={c: str for c in cfg.ID_KOLOM})
+    """SUMBER=asli -> PostgreSQL zona asli lewat fungsi terenkripsi + berlog."""
     import psycopg2
     con = psycopg2.connect(host=os.environ["PG_HOST"], dbname=os.environ["PG_DB"],
                            user="analis", password=os.environ["PG_ANALIS_PASSWORD"])
