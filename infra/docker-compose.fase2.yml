@@ -1,0 +1,43 @@
+# ===========================================================================
+#  BAGIAN ANGGOTA 4  --  override Fase 2 (tidak mengubah docker-compose.yml dosen)
+#  Pakai:  docker compose -f docker-compose.yml -f infra/docker-compose.fase2.yml up -d
+#  Validasi dulu:  docker compose -f docker-compose.yml -f infra/docker-compose.fase2.yml config --quiet
+#  # ===========================================================================
+services:
+  minio:
+    depends_on:
+      - audit-sink
+    environment:
+      # Log audit MinIO -> audit-sink (siapa mengunduh/mengunggah rilis, kapan)
+      MINIO_AUDIT_WEBHOOK_ENABLE_sink: "on"
+      MINIO_AUDIT_WEBHOOK_ENDPOINT_sink: "http://audit-sink:8080"
+
+  audit-sink:
+    image: python:3.12-slim
+    container_name: kd-audit-sink
+    restart: unless-stopped
+    command: ["python", "/sink.py"]
+    volumes:
+      - ./infra/audit-sink/sink.py:/sink.py:ro
+      - audit:/audit
+    networks: [zona_rilis]
+
+  jupyter:
+    environment:
+      SUMBER: ${SUMBER:-contoh}
+      TIM: ${TIM:-TXX}
+      KUNCI_DATA: ${KUNCI_DATA}
+      # Menutup celah starter: Jupyter TIDAK lagi memegang kredensial root MinIO
+      MINIO_ROOT_USER: ""
+      MINIO_ROOT_PASSWORD: ""
+    volumes:
+      - ./src:/home/jovyan/proj/src
+      - ./hasil:/home/jovyan/proj/hasil
+      - ./model:/home/jovyan/proj/model
+      - ./data_contoh:/home/jovyan/proj/data_contoh:ro
+    # CATATAN: jaringan Jupyter sengaja TIDAK diubah. zona_asli bersifat internal (tanpa internet), sehingga
+    # 'pip install' saat start gagal bila Jupyter hanya di zona_asli. Risiko sisa (Jupyter punya jalur keluar)
+    # dicatat di laporan; perbaikan lanjutan: bangun image sendiri yang sudah berisi paket, lalu isolasi.
+
+volumes:
+  audit: {}
