@@ -1,0 +1,20 @@
+# RAHASIA / DATA ASLI -- jangan pernah di-commit (pelanggaran = insiden keamanan, KAK bagian 9)
+.env
+data/*
+!data/.gitkeep
+*.pkl
+model/*
+!model/.gitkeep
+*.dump
+backup/restore/
+hasil/rilis_*.csv
+notebooks/model/
+# lain-lain
+__pycache__/
+.ipynb_checkpoints/
+*.bundle
+/rilis_*.csv
+/sintetis*.csv
+**/profil.csv
+**/data_asli.csv
+unduhan.csv
