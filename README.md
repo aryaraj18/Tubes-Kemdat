@@ -21,8 +21,6 @@ Repositori Tugas Besar Keamanan Data (CDK3CAB3), Telkom University, S1 Sains Dat
 
 Repositori ini memuat alur pembuatan dan perilisan data sintetis HR. Data asli dimuat ke PostgreSQL zona asli dalam bentuk terenkripsi. Generator dilatih hanya pada data latih, lalu rilis hanya boleh keluar setelah lolos gerbang privasi dan utilitas. Rilis diunggah ke bucket MinIO zona rilis dengan akses terbatas, dan backup dibuat dengan restic beserta uji restore.
 
-Laporan lengkap (Fase 1–3 dan laporan akhir) dikumpulkan terpisah melalui LMS. README ini menjelaskan struktur repositori dan cara menjalankannya.
-
 ## Struktur Repositori
 
 ```
