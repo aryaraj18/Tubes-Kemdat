@@ -1,0 +1,143 @@
+# Starter lingkungan Tugas Besar — Rilis Data Sintetis yang Aman (Keamanan Data CDK3CAB3)
+# Zona asli  : PostgreSQL (data asli, jaringan internal, TIDAK dipublikasikan ke host)
+# Zona rilis : MinIO (object storage S3-compatible) — bucket rilis per mitra + bucket backup
+# Backup     : pg_dump -> restic (terenkripsi) -> MinIO bucket "backup"
+# Lab        : Jupyter (opsional, profile "lab") untuk membangkitkan & mengevaluasi data sintetis
+
+name: tubes-kd
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: kd-zona-asli
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PG_DB}
+      POSTGRES_USER: ${PG_ADMIN_USER}
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD}
+      PG_ANALIS_PASSWORD: ${PG_ANALIS_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+      - ./data:/data:ro
+    networks: [zona_asli]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_ADMIN_USER} -d ${PG_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: scnd/minio-mirror:RELEASE.2025-09-07T16-13-09Z
+    container_name: kd-zona-rilis
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API (hanya localhost)
+      - "127.0.0.1:9001:9001"   # konsol web
+    networks: [zona_rilis, jalur_backup]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio-init:
+    image: scnd/mc-mirror:RELEASE.2025-02-04T04-57-50Z
+    container_name: kd-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      BUCKET_RILIS: ${BUCKET_RILIS}
+      MITRA_USER: ${MITRA_USER}
+      MITRA_PASSWORD: ${MITRA_PASSWORD}
+      BACKUP_USER: ${BACKUP_USER}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD}
+    volumes:
+      - ./minio-init.sh:/minio-init.sh:ro
+    entrypoint: ["/bin/sh", "/minio-init.sh"]
+    networks: [zona_rilis]
+    restart: "no"
+
+  # ---------- backup (profile "backup") ----------
+  pgdump:
+    image: postgres:16
+    profiles: [backup]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${PG_ADMIN_PASSWORD}
+    volumes:
+      - dumps:/dumps
+    networks: [zona_asli]
+    entrypoint: ["/bin/sh", "-c", "pg_dump -h postgres -U ${PG_ADMIN_USER} -d ${PG_DB} -Fc -f /dumps/kd_$$(date +%Y%m%d_%H%M%S).dump && ls -l /dumps"]
+
+  restic-backup:
+    image: restic/restic:latest
+    profiles: [backup]
+    environment:
+      RESTIC_REPOSITORY: s3:http://minio:9000/backup
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${BACKUP_USER}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_PASSWORD}
+    volumes:
+      - dumps:/dumps:ro
+      - ./backup/restic-backup.sh:/restic-backup.sh:ro
+    entrypoint: ["/bin/sh", "/restic-backup.sh"]
+    networks: [jalur_backup]
+
+  restic-restore:
+    image: restic/restic:latest
+    profiles: [backup]
+    environment:
+      RESTIC_REPOSITORY: s3:http://minio:9000/backup
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${BACKUP_USER}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_PASSWORD}
+    volumes:
+      - ./backup/restore:/restore
+    entrypoint: ["restic", "restore", "latest", "--target", "/restore"]
+    networks: [jalur_backup]
+
+  # ---------- lab (profile "lab") ----------
+  jupyter:
+    image: quay.io/jupyter/scipy-notebook:python-3.11
+    profiles: [lab]
+    container_name: kd-lab
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN}
+      PG_HOST: postgres
+      PG_DB: ${PG_DB}
+      PG_ANALIS_PASSWORD: ${PG_ANALIS_PASSWORD}
+      KUNCI_DATA: ${KUNCI_DATA}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      BUCKET_RILIS: ${BUCKET_RILIS}
+    command: start-notebook.py --IdentityProvider.token=$${JUPYTER_TOKEN}
+    volumes:
+      - ./notebooks:/home/jovyan/work
+    ports:
+      - "127.0.0.1:8888:8888"
+    networks: [zona_asli, zona_rilis]
+
+networks:
+  zona_asli:
+    internal: true      # tanpa akses internet/keluar
+  zona_rilis: {}
+  jalur_backup:
+    internal: true
+
+volumes:
+  pgdata: {}
+  miniodata: {}
+  dumps: {}
